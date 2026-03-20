@@ -6,7 +6,13 @@ import { findTestDef } from '../../data/testDefinitions';
 import api from '../../lib/api';
 
 export default function Results() {
-  const [activeTab, setActiveTab] = useState('Awaiting Results');
+  const [activeTab, setActiveTab] = useState(() => {
+    return localStorage.getItem('lims_results_tab') || 'Awaiting Results';
+  });
+
+  React.useEffect(() => {
+    localStorage.setItem('lims_results_tab', activeTab);
+  }, [activeTab]);
 
   const [pendingResults, setPendingResults] = useState([]);
   const [reviewedResults, setReviewedResults] = useState([]);
@@ -21,27 +27,32 @@ export default function Results() {
       const { data } = await api.get('/lab/requests');
       
       const pending = [];
-      const completed = [];
+      const reviewed = [];
+      const validated = [];
 
       data.forEach(req => {
         req.tests.forEach(rt => {
-          const item = {
-            id: rt.id, // requested_test_id
-            patientId: req.patient?.patient_id || 'Unknown',
-            name: `${req.patient?.first_name || ''} ${req.patient?.last_name || ''}`,
-            test: rt.test?.name || 'Unknown Test',
-            dateTime: new Date(req.created_at).toLocaleString(),
-            status: rt.status
-          };
+           // Skip tests that aren't in a results-oriented status
+           if (!['awaiting_results', 'awaiting_review', 'awaiting_validation'].includes(rt.status)) return;
 
-          if (rt.status === 'processing') pending.push(item);
-          if (rt.status === 'completed') completed.push(item);
+           const item = {
+             id: rt.id, // requested_test_id
+             patientId: req.patient?.patient_id || 'Unknown',
+             name: `${req.patient?.first_name || ''} ${req.patient?.last_name || ''}`,
+             test: rt.test?.name || 'Unknown Test',
+             dateTime: new Date(req.created_at).toLocaleString(),
+             status: rt.status
+           };
+
+           if (rt.status === 'awaiting_results') pending.push(item);
+           if (rt.status === 'awaiting_review') reviewed.push(item);
+           if (rt.status === 'awaiting_validation') validated.push(item);
         });
       });
 
       setPendingResults(pending);
-      setReviewedResults(completed); // Simplify: completed goes to review
-      setValidatedResults([]); // Placeholder for next stage
+      setReviewedResults(reviewed);
+      setValidatedResults(validated);
     } catch (err) {
       console.error('Failed to fetch results queue', err);
     }
@@ -53,16 +64,22 @@ export default function Results() {
 
   const tabs = ['Awaiting Results', 'Awaiting Review', 'Awaiting Validation'];
 
-  const handleAction = (item) => {
-    if (activeTab === 'Awaiting Results') {
-      setSelectedResult(item);
-      setIsReviewOpen(true);
-    } else if (activeTab === 'Awaiting Review') {
-      setReviewedResults(reviewedResults.filter(r => r.id !== item.id));
-      setValidatedResults([...validatedResults, { ...item, validatedAt: new Date().toLocaleString() }]);
-    } else if (activeTab === 'Validated') {
-      alert(`Submitting final report for ${item.name}…`);
-      setValidatedResults(validatedResults.filter(r => r.id !== item.id));
+  const handleAction = async (item) => {
+    try {
+      if (activeTab === 'Awaiting Results') {
+        setSelectedResult(item);
+        setIsReviewOpen(true);
+      } else if (activeTab === 'Awaiting Review') {
+        await api.post(`/lab/results/${item.id}/review`);
+        setReviewedResults(reviewedResults.filter(r => r.id !== item.id));
+        setValidatedResults([...validatedResults, { ...item, status: 'awaiting_validation' }]);
+      } else if (activeTab === 'Awaiting Validation') {
+        await api.post(`/lab/results/${item.id}/validate`);
+        setValidatedResults(validatedResults.filter(r => r.id !== item.id));
+      }
+    } catch (err) {
+      console.error('Failed to change status in backend', err);
+      alert('Failed action.');
     }
   };
 
@@ -81,7 +98,7 @@ export default function Results() {
       }
 
       setPendingResults(pendingResults.filter(r => r.id !== selectedResult.id));
-      setReviewedResults([...reviewedResults, { ...selectedResult, status: 'completed' }]);
+      setReviewedResults([...reviewedResults, { ...selectedResult, status: 'awaiting_review' }]);
       setIsReviewOpen(false);
       setSelectedResult(null);
     } catch (err) {

@@ -1,0 +1,17 @@
+const { createClient } = require('@supabase/supabase-js');
+require('dotenv').config({path: './.env'});
+
+const s = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
+
+async function run() {
+  const { data, error } = await s.rpc('exec_sql', { 
+    sql: `
+      ALTER TYPE test_status ADD VALUE IF NOT EXISTS 'awaiting_results';
+      ALTER TYPE test_status ADD VALUE IF NOT EXISTS 'awaiting_review';
+      ALTER TYPE test_status ADD VALUE IF NOT EXISTS 'awaiting_validation';
+    `
+  });
+  console.log("RPC Error:", error);
+  console.log("RPC Data:", data);
+}
+run();

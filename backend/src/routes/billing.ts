@@ -8,7 +8,15 @@ const router = Router();
 router.get('/invoices', authenticateToken, requireRole(['billing', 'admin']), async (req, res) => {
   const { data, error } = await supabaseAdmin
     .from('invoices')
-    .select('*, patient:patients(first_name, last_name, patient_id)')
+    .select(`
+      *, 
+      patient:patients(first_name, last_name, patient_id),
+      request:lab_requests(
+        requested_tests(
+          test:tests(name, price)
+        )
+      )
+    `)
     .order('created_at', { ascending: false });
 
   if (error) return res.status(400).json({ error: error.message });

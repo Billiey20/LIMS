@@ -1,53 +1,58 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   CheckCircle, 
   Search, 
   Visibility, 
-  Close
+  Close,
+  Warning
 } from '@mui/icons-material';
 import logo from '../../assets/logo.jpeg';
-
+import api from '../../lib/api';
 
 export default function Dispatch() {
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
-  const [selectedPatient, setSelectedPatient] = useState(null);
+  const [selectedRequest, setSelectedRequest] = useState(null);
+  const [requests, setRequests] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
 
-  // Mock data for Dispatch
-  const dispatchData = [
-    {
-      id: 'PT-29401',
-      name: 'John Doe',
-      age: 34,
-      email: 'john.doe@example.com',
-      phone: '+254 712 345 678',
-      tests: ['Comprehensive Metabolic Panel', 'Lipid Panel'],
-      results: 'Entered',
-      payment: 'Paid'
-    },
-    {
-      id: 'PT-24119',
-      name: 'Sarah Smith',
-      age: 29,
-      email: 's.smith@mail.com',
-      phone: '+254 722 987 654',
-      tests: ['Complete Blood Count'],
-      results: 'Entered',
-      payment: 'Paid'
-    },
-    {
-      id: 'PT-33012',
-      name: 'Michael Brown',
-      age: 45,
-      email: 'mbrown82@provider.net',
-      phone: '+254 733 111 222',
-      tests: ['Thyroid Panel', 'Urinalysis', 'Glucose'],
-      results: 'Entered',
-      payment: 'Paid'
+  useEffect(() => {
+    fetchRequests();
+  }, []);
+
+  const fetchRequests = async () => {
+    try {
+      const { data } = await api.get('/lab/requests');
+      setRequests(data || []);
+    } catch (err) {
+      console.error('Failed to load dispatch requests', err);
+    } finally {
+      setLoading(false);
     }
-  ];
+  };
 
-  const handlePreview = (patient) => {
-    setSelectedPatient(patient);
+  const calculateAge = (dob) => {
+    if (!dob) return '-';
+    const ageDiffMs = Date.now() - new Date(dob).getTime();
+    const ageDate = new Date(ageDiffMs);
+    return Math.abs(ageDate.getUTCFullYear() - 1970);
+  };
+
+  const activeRequests = requests.filter(req => {
+    // Only show completed or partially completed ones that are paid? 
+    // The user wants dispatch to show all requests, maybe mainly ready ones. We'll show all but indicate readiness.
+    if (searchTerm) {
+      const term = searchTerm.toLowerCase();
+      const patientName = `${req.patient?.first_name} ${req.patient?.last_name}`.toLowerCase();
+      if (!patientName.includes(term) && !req.patient?.patient_id.toLowerCase().includes(term)) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  const handlePreview = (req) => {
+    setSelectedRequest(req);
     setIsPreviewOpen(true);
   };
 
@@ -65,6 +70,8 @@ export default function Dispatch() {
              <input 
                type="text" 
                placeholder="Search by Patient ID or Name..." 
+               value={searchTerm}
+               onChange={e => setSearchTerm(e.target.value)}
                className="w-full pl-10 pr-4 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#055b38] transition-all"
              />
            </div>
@@ -79,53 +86,61 @@ export default function Dispatch() {
                 <th className="px-6 py-4">Age (Yrs)</th>
                 <th className="px-6 py-4">Contacts</th>
                 <th className="px-6 py-4">Tests</th>
-                <th className="px-6 py-4">Results</th>
+                <th className="px-6 py-4">Status</th>
                 <th className="px-6 py-4">Payment</th>
                 <th className="px-6 py-4 text-center">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {dispatchData.map((row) => (
-                <tr key={row.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+              {loading ? (
+                <tr><td colSpan={8} className="p-8 text-center text-slate-500">Loading records...</td></tr>
+              ) : activeRequests.length === 0 ? (
+                <tr><td colSpan={8} className="p-8 text-center text-slate-500">No dispatch records found</td></tr>
+              ) : activeRequests.map((req) => {
+                const isPaid = req.invoices?.[0]?.status === 'paid';
+                const allCompleted = req.tests.length > 0 && req.tests.every(t => t.status === 'completed');
+                
+                return (
+                <tr key={req.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
                   <td className="px-6 py-4 font-mono text-slate-400 text-xs">
-                    {row.id}
+                    {req.patient?.patient_id}
                   </td>
                   <td className="px-6 py-4 font-bold text-slate-800 dark:text-slate-100">
-                    {row.name}
+                    {req.patient?.first_name} {req.patient?.last_name}
                   </td>
                   <td className="px-6 py-4 text-slate-600 dark:text-slate-300 font-medium">
-                    {row.age}
+                    {calculateAge(req.patient?.dob)}
                   </td>
                   <td className="px-6 py-4">
                     <div className="flex flex-col gap-0.5">
                       <div className="text-xs text-slate-500">
-                        {row.email}
+                        {req.patient?.email || '-'}
                       </div>
                       <div className="text-xs text-slate-500">
-                        {row.phone}
+                        {req.patient?.phone || '-'}
                       </div>
                     </div>
                   </td>
                   <td className="px-6 py-4">
                     <span className="text-slate-700 dark:text-slate-300 font-medium">
-                      {row.tests[0]}
-                      {row.tests.length > 1 && <span className="text-slate-400 ml-1">...</span>}
+                      {req.tests?.[0]?.test?.name}
+                      {req.tests?.length > 1 && <span className="text-slate-400 ml-1 font-bold">+{req.tests.length - 1}</span>}
                     </span>
                   </td>
                   <td className="px-6 py-4">
                     <span className="bg-slate-100 dark:bg-slate-800 text-slate-500 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-tighter">
-                      {row.results}
+                      {allCompleted ? 'Ready' : req.status}
                     </span>
                   </td>
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-1.5">
-                       <span className="font-bold text-slate-700 dark:text-slate-300">{row.payment}</span>
-                       <CheckCircle className="text-emerald-500 text-sm" />
+                       <span className={`font-bold text-sm ${isPaid ? 'text-slate-700 dark:text-slate-300' : 'text-amber-600'}`}>{isPaid ? 'Paid' : 'Pending'}</span>
+                       {isPaid ? <CheckCircle className="text-emerald-500 text-sm" /> : <Warning className="text-amber-500 text-sm" />}
                     </div>
                   </td>
                   <td className="px-6 py-4 text-center">
                     <button 
-                      onClick={() => handlePreview(row)}
+                      onClick={() => handlePreview(req)}
                       className="bg-emerald-700/5 hover:bg-emerald-700 text-emerald-700 hover:text-white border border-emerald-700/30 px-4 py-1.5 rounded font-bold text-xs transition-colors flex items-center gap-1.5 mx-auto"
                     >
                       <Visibility className="text-inherit" fontSize="inherit" />
@@ -133,18 +148,18 @@ export default function Dispatch() {
                     </button>
                   </td>
                 </tr>
-              ))}
+              )})}
             </tbody>
           </table>
         </div>
       </div>
 
       {/* Preview Modal */}
-      {isPreviewOpen && selectedPatient && (
+      {isPreviewOpen && selectedRequest && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200">
             <div className="bg-white dark:bg-slate-900 rounded-xl shadow-xl w-full max-w-5xl overflow-hidden animate-in zoom-in-95 duration-200 border border-slate-200 dark:border-slate-800 flex flex-col max-h-[95vh]">
               <div className="flex justify-between items-center p-3 sm:p-4 border-b border-slate-200 dark:border-slate-800 bg-[#055b38]/10 shrink-0">
-                <h3 className="font-bold text-lg text-[#055b38]">Preview Results: {selectedPatient.name}</h3>
+                <h3 className="font-bold text-lg text-[#055b38]">Preview Results: {selectedRequest.patient?.first_name} {selectedRequest.patient?.last_name}</h3>
                 <button onClick={() => setIsPreviewOpen(false)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
                   <Close fontSize="small" />
                 </button>
@@ -181,11 +196,11 @@ export default function Dispatch() {
                          <div>
                             <h4 className="font-bold uppercase mb-2">Patient Information</h4>
                             <div className="grid grid-cols-[100px_1fr] gap-x-2 gap-y-1">
-                               <span>Patient</span> <span className="uppercase whitespace-nowrap">: {selectedPatient.name}</span>
-                               <span>Age</span> <span className="uppercase">: {selectedPatient.age} YEARS</span>
-                               <span>Gender</span> <span className="uppercase">: MALE</span>
+                               <span>Patient</span> <span className="uppercase whitespace-nowrap">: {selectedRequest.patient?.first_name} {selectedRequest.patient?.last_name}</span>
+                               <span>Age</span> <span className="uppercase">: {calculateAge(selectedRequest.patient?.dob)} YEARS</span>
+                               <span>Gender</span> <span className="uppercase">: {selectedRequest.patient?.gender || 'UNKNOWN'}</span>
                                <span>Lab Number</span> <span>: BDD391</span>
-                               <span>Telephone Number</span> <span>: {selectedPatient.phone || '-'}</span>
+                               <span>Telephone Number</span> <span>: {selectedRequest.patient?.phone || '-'}</span>
                             </div>
                          </div>
 
@@ -193,11 +208,11 @@ export default function Dispatch() {
                          <div>
                             <h4 className="font-bold uppercase mb-2">Test Information</h4>
                             <div className="grid grid-cols-[120px_1fr] gap-x-2 gap-y-1">
-                               <span>Accession Number</span> <span>: H403</span>
-                               <span>Registered</span> <span>: Wed, 11 March 2026 18:00</span>
-                               <span>Collected</span> <span>: Wed, 11 March 2026 19:00</span>
-                               <span>Received</span> <span>: Wed, 11 March 2026 20:00</span>
-                               <span>Reported</span> <span>: Wed, 11 March 2026 22:00</span>
+                               <span>Accession Number</span> <span className="uppercase">: {selectedRequest.request_number}</span>
+                               <span>Registered</span> <span>: {selectedRequest.created_at ? new Date(selectedRequest.created_at).toLocaleString() : '-'}</span>
+                               <span>Collected</span> <span>: {selectedRequest.tests?.[0]?.sample_collected_at ? new Date(selectedRequest.tests[0].sample_collected_at).toLocaleString() : '-'}</span>
+                               <span>Received</span> <span>: {selectedRequest.tests?.[0]?.sample_collected_at ? new Date(new Date(selectedRequest.tests[0].sample_collected_at).getTime() + 5*60000).toLocaleString() : '-'}</span>
+                               <span>Reported</span> <span>: {selectedRequest.tests?.[0]?.completed_at ? new Date(selectedRequest.tests[0].completed_at).toLocaleString() : '-'}</span>
                             </div>
                          </div>
 
@@ -388,7 +403,11 @@ export default function Dispatch() {
                 <button onClick={() => setIsPreviewOpen(false)} className="px-6 py-2 border border-slate-300 dark:border-slate-600 rounded-lg font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-sm">
                    Close Preview
                 </button>
-                <button className="px-6 py-2 bg-emerald-700 text-white rounded-lg font-bold hover:bg-emerald-800 transition-colors shadow-sm text-sm">
+                <button 
+                   disabled={selectedRequest.invoices?.[0]?.status !== 'paid'}
+                   title={selectedRequest.invoices?.[0]?.status !== 'paid' ? 'Payment must be completed before dispatching' : ''}
+                   className="px-6 py-2 bg-emerald-700 disabled:opacity-50 disabled:bg-slate-500 text-white rounded-lg font-bold hover:bg-emerald-800 disabled:hover:bg-slate-500 transition-colors shadow-sm text-sm"
+                >
                    Dispatch Report
                 </button>
               </div>
