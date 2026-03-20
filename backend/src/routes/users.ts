@@ -6,30 +6,30 @@ const router = Router();
 
 // Get all staff users (Admin only)
 router.get('/', authenticateToken, requireRole(['admin']), async (req, res) => {
-  const { data, error } = await supabaseAdmin
+  const { data: usersData, error } = await supabaseAdmin
     .from('users')
-    .select(`
-      id,
-      first_name,
-      last_name,
-      email,
-      created_at,
-      roles:user_roles(
-        role:roles(name)
-      )
-    `);
+    .select('id, first_name, last_name, email, created_at');
 
   if (error) return res.status(400).json({ error: error.message });
 
+  // Get user roles
+  const { data: rolesData } = await supabaseAdmin
+    .from('user_roles')
+    .select('user_id, role:roles(name)');
+
   // Flatten the response for easier frontend mapping
-  const users = data.map((u: any) => ({
-    id: u.id,
-    first_name: u.first_name,
-    last_name: u.last_name,
-    email: u.email,
-    created_at: u.created_at,
-    role: u.roles?.[0]?.role?.name || 'Unassigned'
-  }));
+  const users = usersData.map((u: any) => {
+    // Find role for this user
+    const userRole = rolesData?.find((r: any) => r.user_id === u.id);
+    return {
+      id: u.id,
+      first_name: u.first_name,
+      last_name: u.last_name,
+      email: u.email,
+      created_at: u.created_at,
+      role: (userRole?.role as any)?.name || 'Unassigned'
+    };
+  });
 
   res.json(users);
 });

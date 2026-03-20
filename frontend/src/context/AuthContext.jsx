@@ -8,19 +8,41 @@ export const AuthProvider = ({ children }) => {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  const [role, setRole] = useState(null);
+
   useEffect(() => {
+    const fetchRole = async (userId) => {
+      const { data } = await supabase
+        .from('user_roles')
+        .select('role:roles(name)')
+        .eq('user_id', userId)
+        .single();
+      setRole((data?.role)?.name || null);
+    };
+
     // Check active sessions and sets the user
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
       setUser(session?.user ?? null);
-      setLoading(false);
+      if (session?.user) {
+        fetchRole(session.user.id).finally(() => setLoading(false));
+      } else {
+        setRole(null);
+        setLoading(false);
+      }
     });
 
     // Listen for changes on auth state (log in, log out, etc.)
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
       setUser(session?.user ?? null);
-      setLoading(false);
+      if (session?.user) {
+        setLoading(true);
+        fetchRole(session.user.id).finally(() => setLoading(false));
+      } else {
+        setRole(null);
+        setLoading(false);
+      }
     });
 
     return () => subscription.unsubscribe();
@@ -37,6 +59,7 @@ export const AuthProvider = ({ children }) => {
   const value = {
     session,
     user,
+    role,
     login,
     logout,
     loading

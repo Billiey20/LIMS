@@ -12,42 +12,47 @@ import { useAuth } from '../context/AuthContext';
 export default function Layout() {
    const location = useLocation();
    const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-   const { user, logout } = useAuth();
+   const { user, role, logout } = useAuth();
 
    const navGroups = [
       {
          title: "Core Operations",
          items: [
-            { name: "Dashboard", path: "/", icon: <Dashboard fontSize="small" /> },
-            { name: "Patients' center", path: "/patients/center", icon: <People fontSize="small" /> },
-            { name: "Lab Requests", path: "/requests/collection", icon: <Vaccines fontSize="small" /> },
-            { name: "Results", path: "/results", icon: <Description fontSize="small" /> }
+            { name: "Dashboard", path: "/", icon: <Dashboard fontSize="small" />, allowedRoles: ['admin', 'reception', 'lab_staff', 'billing', 'dispatch'] },
+            { name: "Patients' center", path: "/patients/center", icon: <People fontSize="small" />, allowedRoles: ['admin', 'reception'] },
+            { name: "Lab Requests", path: "/requests/collection", icon: <Vaccines fontSize="small" />, allowedRoles: ['admin', 'lab_staff'] },
+            { name: "Results", path: "/results", icon: <Description fontSize="small" />, allowedRoles: ['admin', 'lab_staff', 'reception'] }
          ]
       },
       {
          title: "Billing and Dispatch",
          items: [
-            { name: "Billing", path: "/billing", icon: <Receipt fontSize="small" /> },
-            { name: "Dispatch", path: "/dispatch", icon: <Send fontSize="small" /> }
+            { name: "Billing", path: "/billing", icon: <Receipt fontSize="small" />, allowedRoles: ['admin', 'billing'] },
+            { name: "Dispatch", path: "/dispatch", icon: <Send fontSize="small" />, allowedRoles: ['admin', 'dispatch'] }
          ]
       },
       {
          title: "Stock Management",
          items: [
-            { name: "Stock Overview",   path: "/stock",           icon: <Inventory2 fontSize="small" /> },
-            { name: "Receive Stock",    path: "/stock/receive",   icon: <AddShoppingCart fontSize="small" /> },
-            { name: "Purchases",        path: "/stock/purchases", icon: <ShoppingBag fontSize="small" /> },
-            { name: "Returns",          path: "/stock/returns",   icon: <Undo fontSize="small" /> },
-            { name: "Expiry Tracker",   path: "/stock/expiry",   icon: <EventBusy fontSize="small" /> },
+            { name: "Stock Overview",   path: "/stock",           icon: <Inventory2 fontSize="small" />, allowedRoles: ['admin', 'lab_staff'] },
+            { name: "Receive Stock",    path: "/stock/receive",   icon: <AddShoppingCart fontSize="small" />, allowedRoles: ['admin'] },
+            { name: "Purchases",        path: "/stock/purchases", icon: <ShoppingBag fontSize="small" />, allowedRoles: ['admin'] },
+            { name: "Returns",          path: "/stock/returns",   icon: <Undo fontSize="small" />, allowedRoles: ['admin'] },
+            { name: "Expiry Tracker",   path: "/stock/expiry",   icon: <EventBusy fontSize="small" />, allowedRoles: ['admin', 'lab_staff'] },
          ]
       },
       {
          title: "Administration",
          items: [
-            { name: "Admin Dashboard", path: "/admin", icon: <SpaceDashboard fontSize="small" /> }
+            { name: "Admin Dashboard", path: "/admin", icon: <SpaceDashboard fontSize="small" />, allowedRoles: ['admin'] }
          ]
       }
    ];
+
+   const filteredGroups = navGroups.map(group => ({
+      ...group,
+      items: group.items.filter(item => item.allowedRoles.includes(role) || role === 'admin')
+   })).filter(group => group.items.length > 0);
 
    const userInitials = user?.user_metadata?.first_name 
       ? `${user.user_metadata.first_name[0]}${user.user_metadata.last_name ? user.user_metadata.last_name[0] : ''}`
@@ -84,7 +89,7 @@ export default function Layout() {
             </div>
 
             <nav className={`flex-1 ${isSidebarOpen ? 'p-4' : 'py-4 px-2'} space-y-6 overflow-x-hidden mt-4 scrollbar-none [&::-webkit-scrollbar]:hidden`} style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
-               {navGroups.map((group, idx) => (
+               {filteredGroups.map((group, idx) => (
                   <div key={idx}>
                      {isSidebarOpen ? (
                         <p className="px-3 text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">{group.title}</p>
@@ -136,7 +141,9 @@ export default function Layout() {
             <div className="flex items-center gap-4">
                <div className="flex flex-col items-end hidden sm:flex">
                   <span className="text-sm font-bold text-slate-800 dark:text-slate-100">{user?.user_metadata?.first_name} {user?.user_metadata?.last_name}</span>
-                  <span className="text-xs text-slate-500">{user?.email}</span>
+                  <div className="flex items-center gap-2">
+                     <span className="text-[10px] bg-[#055b38]/10 text-[#055b38] px-1.5 py-0.5 rounded-md font-bold uppercase tracking-wider">{(role || 'User').replace('_', ' ')}</span>
+                  </div>
                </div>
                <div className="w-10 h-10 rounded-full bg-[#055b38] text-white flex items-center justify-center font-bold text-lg pointer-events-none">
                   {userInitials}
