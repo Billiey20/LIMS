@@ -83,20 +83,18 @@ export default function Results() {
     }
   };
 
-  const completeReview = async (resultsArray) => {
+  const completeReview = async (resultsObj) => {
     try {
-      // Send the entered results back to the server
-      if (resultsArray && resultsArray.length > 0) {
-        // Assume testDef parameters IDs are used, map them
-        const mappedResults = resultsArray.map(r => ({
-          parameter_id: r.id || '00000000-0000-0000-0000-000000000000', // Mock fallback if parameter_id is missing
+      // resultsObj is { testName: { value, units, flag }, ... } from ResultEntryTable
+      if (resultsObj && Object.keys(resultsObj).length > 0) {
+        const mappedResults = Object.entries(resultsObj).map(([testName, r]) => ({
+          parameter_name: testName,
           value: r.value,
-          flag: r.flag || 'normal'
+          units: r.units || '',
+          flag: r.flag || 'normal',
         }));
-
         await api.post(`/lab/results/${selectedResult.id}`, { results: mappedResults });
       }
-
       setPendingResults(pendingResults.filter(r => r.id !== selectedResult.id));
       setReviewedResults([...reviewedResults, { ...selectedResult, status: 'awaiting_review' }]);
       setIsReviewOpen(false);
@@ -117,7 +115,11 @@ export default function Results() {
     }
     if (!searchQuery) return data;
     const q = searchQuery.toLowerCase();
-    return data.filter(r => r.name.toLowerCase().includes(q) || r.test.toLowerCase().includes(q) || r.id.toLowerCase().includes(q));
+    return data.filter(r =>
+      (r.name || '').toLowerCase().includes(q) ||
+      (r.test || '').toLowerCase().includes(q) ||
+      String(r.id || '').toLowerCase().includes(q)
+    );
   };
 
   const getActionButtonText = () => {
@@ -257,7 +259,7 @@ export default function Results() {
                       className="px-5 py-2 border border-slate-300 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-50 transition-colors">
                       Cancel
                     </button>
-                    <button onClick={completeReview}
+                    <button onClick={() => completeReview({})}
                       className="px-6 py-2 bg-[#055b38] text-white rounded-xl text-sm font-bold hover:bg-[#044a2e] transition-colors">
                       Mark as Reviewed
                     </button>
